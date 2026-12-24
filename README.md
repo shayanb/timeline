@@ -1,159 +1,97 @@
-# Timeline App
+# Timeline
 
-Interactive web application to create and visualize timelines.
+A local-first app for drawing a life (or project) timeline: periods, milestones and life events in
+category lanes, with a map of where the time went. Version 2 is a full rewrite of the original
+plain-JavaScript app.
 
+![The timeline on a desktop screen](docs/preview-desktop.png)
 
-Features
---------
-- Add events with title, start date, end date, color, and metadata.
-- Visual multi-row timeline with colored bars.
-- Hover over events to view details.
-- Mark life events/anniversaries using the "Life Event" checkbox (renders as vertical lines).
-- Randomized color is assigned to the next event input after each addition.
-- Scrollable and zoomable timeline navigation.
-- Load predefined events from `data/events.yaml` on startup.
-- Define parent/child relationships in YAML or via UI to split and merge event bars for nested timelines.
-- Edit existing events by clicking on their bars; a popup form appears with animation for in-place editing.
-- Add new events using the "+" button below the chart, which opens the event form.
-- UI styled with Semantic UI framework for responsive components.
+## What it does
 
+- **Timeline view.** Category lanes, range bars, milestones (with an optional emoji), life events as
+  lines across every lane, a Today marker, and periods nested inside longer periods. Rows are arranged
+  automatically so bars and labels never overlap. Drag to pan, pinch or Ctrl/⌘ + scroll to zoom,
+  buttons for zoom, fit and today.
+- **Editing.** Tap an event for its details, tap again (or double-click) to edit. Drag the selected bar
+  or its ends to change dates. Double-click a lane to add an event on that day. Undo and redo.
+- **Dates as you know them.** A date can be a year, a month or a day (`2019`, `2019-06`, `2019-06-15`),
+  and a period can be ongoing (`present`).
+- **List view.** Everything in date order, grouped by year. The quickest way to find and fix things on
+  a phone.
+- **Places.** A world map shaded by time per country with city dots, a ranked list, and a
+  places-by-category chart, for all time or for the range showing on the timeline. Each day is counted
+  once: a trip taken while living somewhere counts for the trip.
+- **Saved in the browser.** Changes are stored as you work, for several timelines. Nothing is sent to a
+  server.
+- **Import.** YAML, CSV and JSON (including every file the old app wrote), LinkedIn data export (ZIP or
+  single CSVs), calendar `.ics`, JSON Resume, pasted plain text ("2019 – 2021: Worked at Acme"), a link
+  or GitHub gist, and a copy-paste prompt for AI chats. Every import goes through a review step.
+- **Export and share.** JSON, YAML, CSV, PNG and SVG. A link with the whole timeline packed inside it
+  (no upload), or a secret GitHub gist with a short link.
+- **Light and dark**, phone and desktop.
 
+## Run it
 
-## Project Structure
-
-This application has been refactored into a modular architecture for better maintainability and development experience:
-
-```
-timeline/
-├── index.html              # Main application entry point
-├── script.js               # Main application coordination and initialization
-├── css/                    # Modular stylesheets
-│   ├── base.css           # Global styles and resets
-│   ├── timeline.css       # Timeline-specific styles
-│   ├── forms.css          # Form-related styles
-│   └── controls.css       # UI controls and buttons
-├── js/                     # Modular JavaScript components
-│   ├── config.js          # App configuration and constants
-│   ├── utils.js           # Utility functions and calculations
-│   ├── data-manager.js    # Import/export and data processing
-│   ├── event-manager.js   # Event CRUD operations
-│   ├── timeline-renderer.js # Timeline visualization
-│   ├── ui-components.js   # UI components and controls
-│   ├── interactions.js    # Zoom, pan, and timeline interactions
-│   ├── visualizations.js # Charts and geographic visualizations
-│   ├── tests.js          # Testing and validation functions
-│   └── template-loader.js # HTML template loading utilities
-├── templates/             # Reusable HTML components
-│   ├── event-form.html   # Event creation/editing form
-│   ├── controls.html     # Import/export controls
-│   ├── timeline-container.html # Timeline layout
-│   ├── charts-container.html   # Visualization charts
-│   └── footer.html       # Application footer
-└── data/                 # Data files
-    ├── events.yaml       # Default timeline events
-    └── ...              # Other data files
+```bash
+npm install
+npm run dev        # development server
+npm test           # unit and click-through tests
+npm run build      # static site in dist/, works from any folder or static host
 ```
 
-Getting Started
----------------
-1. Clone the repository.
-2. Start a simple HTTP server (required for ES6 modules):
-   ```bash
-   python3 -m http.server 8000
-   ```
-3. Navigate to `http://localhost:8000`.
-   - The app will load predefined events from `data/events.yaml`.
-   - Use the form to add new timeline events; check "Life Event" to mark anniversaries.
-   - Scroll or use mouse wheel (or pinch) to zoom and pan the timeline.
+`npx tsx scripts/render.tsx out.png sample 1280 light` draws a timeline to a PNG without a browser.
 
-## Development
+## File format
 
-### Module System
-The application uses ES6 modules for better code organization. Each module has a specific responsibility:
+The native format is JSON or YAML:
 
-- **config.js**: Application constants and configuration
-- **utils.js**: Date calculations, formatting, and utility functions
-- **data-manager.js**: File import/export, data validation, and format conversion
-- **event-manager.js**: Event CRUD operations and form management
-- **timeline-renderer.js**: Timeline visualization and rendering
-- **ui-components.js**: UI controls, dropdowns, and interactive elements
-- **interactions.js**: Zoom, pan, and timeline navigation
-- **visualizations.js**: Charts and geographic data visualization
-- **tests.js**: Testing framework and validation functions
-
-### Testing
-Enable development mode by adding `?debug=true` to the URL or running on localhost. This enables:
-- Import/export test suite
-- Parent-child relationship validation
-- Data integrity testing
-
-### Adding New Features
-1. Identify the appropriate module for your feature
-2. Add new functions to the relevant module
-3. Import and use the functions in `script.js` or other modules
-4. Update tests as needed
-
-Data Import/Export
-------------------
-The app supports importing and exporting events in both YAML and CSV formats.
-
-### YAML Configuration
-Events can be defined in YAML with the following fields:
-  - `title` (string, required): Event name.
-  - `start` (date, YYYY-MM-DD, required): Start date.
-  - `end` (date, YYYY-MM-DD, optional): End date for range events.
-  - `type` (`range` | `life` | `milestone`, optional): Event type. Defaults to `range`, or `life` if `life_event: true` is set.
-  - `id` (string, optional): Unique identifier for the event (used for parent-child relationships).
-  - `parentId` (string, optional): ID of the parent event for nested (child) events.
-  - `isParent` (boolean, optional): Flag to mark if this event is a parent for other events.
-  - `isImportant` (boolean, optional): Flag to highlight the event as important.
-  - `life_event` (boolean, optional): Legacy flag for life events (renders as vertical lines).
-  - `color` (string, optional): Hex color code for the event.
-  - `metadata` (string, optional): Additional event details.
-  - `category` (string, optional): Event category for grouping.
-  - `row` (number, optional): Row number for positioning the event in the timeline.
-  - `location` (object, optional): Location information with `city` and `country` properties.
-
-Example YAML:
 ```yaml
-- id: "project-2022"
-  title: "Project"  
-  start: "2022-01-01"  
-  end: "2022-12-31"  
-  color: "#4CAF50"
-  isParent: true
-
-- id: "phase-1"
-  title: "Phase 1"  
-  start: "2022-01-01"  
-  end: "2022-03-31"  
-  parentId: "project-2022"  
-  color: "#FF9800"  
-
-- id: "phase-2"
-  title: "Phase 2"  
-  start: "2022-04-01"  
-  end: "2022-06-30"  
-  parentId: "project-2022"  
-  color: "#FF9800"  
+format: timeline
+version: 2
+title: My life
+birthDate: 1990-04-12        # optional, shows your age on the axis
+categories:
+  - { id: career, name: Career, color: "#4c7ef3" }
+events:
+  - id: job-acme
+    title: Engineer at Acme
+    type: range              # range | milestone | life
+    start: 2019-03           # YYYY, YYYY-MM or YYYY-MM-DD
+    end: present             # ranges only; a date or "present"
+    categoryId: career
+    important: true
+    place: { city: Lisbon, country: Portugal }
+    notes: First job after the PhD
+  - id: promoted
+    title: Promoted
+    type: milestone
+    start: 2021-01-10
+    categoryId: career
+    parentId: job-acme       # drawn on the rows under its parent
 ```
 
-### CSV Format
-The app also supports importing and exporting events in CSV format. The CSV format includes headers for all event properties, with parent-child relationships preserved through the `eventId` and `parentId` fields.
+Other optional event fields: `color` (overrides the category colour), `emoji` (milestone marker),
+`url`, `row` (preferred row), `place.lat` / `place.lng`.
 
-Example CSV:
-```csv
-eventId,title,start,end,type,color,metadata,category,parentId,isParent,isImportant,row,location_city,location_country
-project-2022,Project,2022-01-01,2022-12-31,range,#4CAF50,,,,,true,0,,
-phase-1,Phase 1,2022-01-01,2022-03-31,range,#FF9800,,project,project-2022,,,1,,
-phase-2,Phase 2,2022-04-01,2022-06-30,range,#FF9800,,project,project-2022,,,1,,
+Version 1 files still import: a YAML list or CSV with `title`, `start`, `end`, `type`, `category`,
+`color`, `metadata`, `isImportant`, `id`/`eventId`, `parentId`/`parent_id`, `location` or
+`location_city`/`location_country`, `row`, `life_event`. CSV export uses those same column names.
+
+## Layout of the code
+
+```
+src/model      types, dates (day numbers, no time zones), colours, document repair
+src/layout     row packing, time axis, fit-to-width, text measuring
+src/timeline   the SVG drawing (pure) and the interactive view around it
+src/io         YAML/CSV/JSON, LinkedIn, .ics, JSON Resume, text, share links, gists, pictures
+src/insights   place statistics, world map, charts
+src/store      app state, undo history, browser storage
+src/components top bar, event panel and form, list, dialogs
+tests          old-file fixtures, round trips, layout properties, click-through tests
 ```
 
-### Parent-Child Relationships
+## Privacy
 
-When importing and exporting data:
-1. Each event should have a unique `id` (or `eventId` in CSV) if it will be referenced by children
-2. Child events should reference their parent's ID using the `parentId` field
-3. Parent events should set `isParent: true` to enable proper styling
-
-The app ensures these relationships are preserved during both import and export operations.
+Everything runs in the browser. The only network requests are the ones you ask for: importing from a
+link or gist, and publishing a gist with your own GitHub token (kept in this browser and sent only to
+api.github.com).

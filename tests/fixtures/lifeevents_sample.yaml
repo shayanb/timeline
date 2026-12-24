@@ -1,0 +1,185 @@
+- id: "1"
+  title: "PhD Journey"
+  start: "2020-09-01"
+  end: "2023-06-15"
+  type: "range"
+  metadata: "Computer Science PhD at University"
+  color: "#2196F3"
+  category: "academic"
+  location:
+    city: "Toronto"
+    country: "Canada"
+  row: 0
+
+- id: "2"
+  title: "First Year Coursework"
+  start: "2020-09-01"
+  end: "2021-06-30"
+  type: "range"
+  metadata: "Core PhD courses and seminars"
+  color: "#2196F3"
+  category: "academic"
+  location:
+    city: "Toronto"
+    country: "Canada"
+  row: 1
+
+- id: "3"
+  title: "Teaching Assistant - Intro to AI"
+  start: "2020-09-15"
+  end: "2020-12-15"
+  type: "range"
+  metadata: "First semester TA position"
+  color: "#4CAF50"
+  category: "career"
+  location:
+    city: "Montreal"
+    country: "Canada"
+  row: 0
+
+- id: "4"
+  title: "First Research Paper Submission"
+  start: "2021-02-01"
+  type: "milestone"
+  metadata: "Research paper submission to ACM Conference"
+  color: "#2196F3"
+  category: "academic"
+  location:
+    city: "Istanbul"
+    country: "Turkey"
+  row: 1
+
+- id: "5"
+  title: "PhD Qualification Exam"
+  start: "2021-12-15"
+  type: "milestone"
+  metadata: "Passed with distinction"
+  color: "#2196F3"
+  category: "academic"
+  location:
+    city: "Toronto"
+    country: "Canada"
+  row: 0
+
+- id: "6"
+  title: "Met Partner"
+  start: "2021-06-10"
+  type: "life"
+  metadata: "First date at local cafe"
+  color: "#E91E63"
+  category: "family"
+  location:
+    city: "Lisbon"
+    country: "Portugal"
+  row: 1
+
+- id: "7"
+  title: "Google Research Fellowship"
+  start: "2022-05-01"
+  end: "2022-12-31"
+  type: "range"
+  metadata: "AI Research Fellowship"
+  color: "#4CAF50"
+  category: "career"
+  location:
+    city: "Montreal"
+    country: "Canada"
+  row: 0
+
+- id: "8"
+  title: "Engagement"
+  start: "2022-02-14"
+  type: "life"
+  metadata: "Proposed at sunset"
+  color: "#E91E63"
+  category: "family"
+  location:
+    city: "Istanbul"
+    country: "Turkey"
+  row: 1
+
+- id: "9"
+  title: "Wedding"
+  start: "2022-09-03"
+  type: "life"
+  metadata: "Wedding ceremony"
+  color: "#E91E63"
+  category: "family"
+  location:
+    city: "Lisbon"
+    country: "Portugal"
+  row: 0
+
+- id: "10"
+  title: "Honeymoon"
+  start: "2022-09-10"
+  end: "2022-09-24"
+  type: "range"
+  metadata: "Two weeks of celebration"
+  color: "#E91E63"
+  category: "family"
+  location:
+    city: "Istanbul"
+    country: "Turkey"
+  row: 1
+
+- id: "11"
+  title: "PhD Dissertation Defense"
+  start: "2023-05-20"
+  type: "milestone"
+  metadata: "Successfully defended thesis on AI Ethics"
+  color: "#2196F3"
+  category: "academic"
+  location:
+    city: "Toronto"
+    country: "Canada"
+  row: 0
+
+- id: "12"
+  title: "PhD Graduation"
+  start: "2023-06-15"
+  type: "life"
+  metadata: "Officially Dr.!"
+  color: "#2196F3"
+  category: "academic"
+  location:
+    city: "Toronto"
+    country: "Canada"
+  row: 1
+
+- id: "13"
+  title: "Home Purchase"
+  start: "2023-08-01"
+  type: "life"
+  metadata: "Bought first home"
+  color: "#4CAF50"
+  category: "family"
+  location:
+    city: "Montreal"
+    country: "Canada"
+  row: 0
+
+- id: "14"
+  title: "Pregnancy Journey"
+  start: "2023-10-15"
+  end: "2024-05-15"
+  type: "range"
+  metadata: "Expecting first child"
+  color: "#FF9800"
+  category: "family"
+  location:
+    city: "Montreal"
+    country: "Canada"
+  row: 1
+
+- id: "15"
+  title: "Baby Shower"
+  start: "2024-04-10"
+  type: "life"
+  metadata: "Celebration with family and friends"
+  color: "#FF9800"
+  category: "family"
+  location:
+    city: "Lisbon"
+    country: "Portugal"
+  row: 0
