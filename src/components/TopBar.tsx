@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
-  ChevronDown, Download, Ellipsis, Keyboard, Monitor, Moon, Plus, Redo2, Search, Settings, Share2, Sun, Tags, Undo2, X,
+  ChevronDown, Download, Ellipsis, FileCheck, HardDrive, Keyboard, Monitor, Moon, Plus, Redo2, RefreshCw, Search, Settings, Share2, Sun, Tags,
+  TriangleAlert, Undo2, X,
 } from 'lucide-react';
 import { useStore } from '../store/store';
 import { MenuButton, useNarrow, type MenuItem } from './ui';
@@ -16,13 +17,53 @@ export function Logo({ size = 26 }: { size?: number }) {
   );
 }
 
+/** Says where the open timeline is saved, and asks for attention when a save needs the person. */
+function SaveStatus({ narrow }: { narrow: boolean }) {
+  const durable = useStore((s) => s.durable);
+  const link = useStore((s) => s.fileLink);
+  const { openDialog, reconnectFile } = useStore.getState();
+  const open = () => openDialog('storage');
+
+  if (link?.status === 'needs-permission') {
+    return (
+      <button type="button" className="save-pill attention" onClick={() => void reconnectFile()} title={`Let the app write to ${link.name} again`}>
+        <RefreshCw size={14} /> <span>Reconnect {narrow ? 'file' : link.name}</span>
+      </button>
+    );
+  }
+  if (link?.status === 'changed' || link?.status === 'error') {
+    return (
+      <button type="button" className="save-pill attention" onClick={open} title={link.status === 'changed' ? `${link.name} changed outside the app` : `The last write to ${link.name} failed`}>
+        <TriangleAlert size={14} /> <span>{link.status === 'changed' ? 'File changed' : 'File not saved'}</span>
+      </button>
+    );
+  }
+  if (!durable && !link) {
+    return (
+      <button type="button" className="warn-pill" onClick={open} title="This browser is not letting the app store data. Save to a file or download a backup to keep your work.">Not saved</button>
+    );
+  }
+  if (narrow) return null;
+  if (link) {
+    return (
+      <button type="button" className="save-pill" onClick={open} title={`Every change is also written to ${link.name}`}>
+        <FileCheck size={14} /> <span>{link.name}</span>
+      </button>
+    );
+  }
+  return (
+    <button type="button" className="save-pill" onClick={open} title="Saved in this browser. Open saving and backup.">
+      <HardDrive size={14} /> <span>In this browser</span>
+    </button>
+  );
+}
+
 export function TopBar() {
   const title = useStore((s) => s.doc.title);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const text = useStore((s) => s.filters.text);
   const theme = useStore((s) => s.prefs.theme);
-  const durable = useStore((s) => s.durable);
   const { undo, redo, openDialog, startNew, setFilters, setPrefs } = useStore.getState();
   const narrow = useNarrow();
   const [searching, setSearching] = useState(false);
@@ -43,6 +84,7 @@ export function TopBar() {
       : []),
     { label: 'Categories', icon: <Tags size={16} />, onSelect: () => openDialog('categories'), separatorBefore: narrow },
     { label: 'Timeline settings', icon: <Settings size={16} />, onSelect: () => openDialog('settings') },
+    { label: 'Saving and backup', icon: <HardDrive size={16} />, onSelect: () => openDialog('storage') },
     ...(narrow ? [] : [{ label: 'Keyboard shortcuts', icon: <Keyboard size={16} />, onSelect: () => openDialog('shortcuts') }]),
     ...themeItems,
   ];
@@ -76,7 +118,7 @@ export function TopBar() {
         <span className="brand-title">{title}</span>
         <ChevronDown size={15} aria-hidden="true" />
       </button>
-      {!durable && <span className="warn-pill" title="This browser is not letting the app store data. Export a file to keep your work.">Not saved</span>}
+      <SaveStatus narrow={narrow} />
       <span className="spacer" />
       {narrow ? (
         <button type="button" className={'icon-btn' + (text ? ' active' : '')} aria-label="Search" onClick={() => setSearching(true)}><Search size={18} /></button>

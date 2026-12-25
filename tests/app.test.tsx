@@ -16,6 +16,7 @@ beforeEach(() => {
   useStore.setState((s) => ({
     doc, library: [entryOf(doc)], past: [], future: [], view: null, selectedId: null, editing: null, filters: defaultFilters(),
     collapsedParents: new Set(), fitRequest: s.fitRequest + 1, tab: 'timeline', dialog: null, pendingImport: null, toasts: [],
+    fileLink: null, prefs: { theme: 'system' },
   }));
 });
 
@@ -203,6 +204,39 @@ describe('the app', () => {
     expect(container.querySelectorAll('svg.map path').length).toBeGreaterThan(150);
     expect(screen.getByText('Where the time went')).toBeTruthy();
     expect(screen.getAllByText('Sweden').length).toBeGreaterThan(0);
+    // Days per country for each year, newest first, with the older years behind a button.
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('row')).toHaveLength(9);
+    expect(within(table).getByRole('rowheader', { name: '2026' })).toBeTruthy();
+    expect(within(table).queryByRole('rowheader', { name: '1990' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Show all \d+ years/ }));
+    expect(within(table).getByRole('rowheader', { name: '1990' })).toBeTruthy();
+    expect(screen.queryByText('Places and categories')).toBeNull();
+  });
+
+  it('says where the timeline is saved and suggests a backup after many changes', async () => {
+    const user = userEvent.setup();
+    act(() => useStore.getState().newTimeline('Mine'));
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /In this browser/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Saving and backup' });
+    expect(within(dialog).getByText(/No full copy has left this browser yet/)).toBeTruthy();
+    // This test browser cannot write files, so the dialog says so and offers a download.
+    expect(within(dialog).getByText(/can't keep writing to a file by itself/)).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: /Download a backup/ })).toBeTruthy();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByText(/changes since/)).toBeNull();
+    act(() => {
+      for (let i = 0; i < 21; i++) useStore.getState().saveEvent({ id: `b${i}`, title: `Thing ${i}`, type: 'milestone', start: '2024-05-01' });
+    });
+    await flush();
+    expect(screen.getByText(/21 changes since you started/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Later' }));
+    expect(screen.queryByText(/changes since you started/)).toBeNull();
+    // A full copy leaving the browser clears the count.
+    act(() => useStore.getState().noteBackup());
+    expect(useStore.getState().prefs.backups?.[useStore.getState().doc.id]?.changes).toBe(0);
   });
 
   it('imports pasted text through the review step, as a merge', async () => {
@@ -237,7 +271,7 @@ describe('the app', () => {
   it('opens every dialog without errors', async () => {
     const user = userEvent.setup();
     render(<App />);
-    for (const d of ['share', 'library', 'categories', 'settings', 'shortcuts', 'import'] as const) {
+    for (const d of ['share', 'library', 'categories', 'settings', 'shortcuts', 'import', 'storage'] as const) {
       act(() => useStore.getState().openDialog(d));
       expect(screen.getByRole('dialog')).toBeTruthy();
       await user.keyboard('{Escape}');

@@ -446,25 +446,47 @@ function Point({ it, cx, y, theme, selected }: { it: PlacedItem; cx: number; y: 
 // ---------------------------------------------------------------- whole picture (export, tests)
 
 /** Header and lanes in one SVG, for PNG/SVG export and for rendering outside the browser. */
-export function TimelineExportSvg(props: DrawProps & { title?: string; subtitle?: string }): ReactNode {
+/** Space around the drawing in a picture. */
+export const EXPORT_PAD = 24;
+
+/**
+ * The timeline as a picture: a title block, then the drawing in a framed card with room around
+ * it, so it stands by itself when it is posted or printed.
+ */
+export function TimelineExportSvg(props: DrawProps & { title?: string; subtitle?: string; description?: string }): ReactNode {
   const { layout, view, theme, title, subtitle } = props;
-  const titleH = title ? 58 : 0;
+  const pad = EXPORT_PAD;
+  const description = title && props.description ? fitText(props.description.replace(/\s+/g, ' ').trim(), view.width - 8, 13, 450) : '';
+  const titleH = title ? (description ? 84 : 62) : 0;
   const hh = headerHeight(layout);
-  const height = titleH + hh + Math.max(layout.height, 40) + 1;
+  const inner = hh + Math.max(layout.height, 40) + 1;
+  const width = view.width + pad * 2;
+  const height = pad + titleH + inner + pad;
+  const clip = 'tl-export-clip';
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" width={view.width} height={height} viewBox={`0 0 ${view.width} ${height}`} fontFamily={FONT_STACK}>
-      <rect width={view.width} height={height} fill={theme.surface} />
+    <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} fontFamily={FONT_STACK}>
+      <rect width={width} height={height} fill={theme.bg} />
       {title && (
         <g>
-          <text x={16} y={28} fontSize={18} fontWeight={700} fill={theme.ink}>{title}</text>
-          {subtitle && <text x={16} y={46} fontSize={12} fontWeight={500} fill={theme.ink3}>{subtitle}</text>}
+          <text x={pad + 2} y={pad + 22} fontSize={24} fontWeight={750} fill={theme.ink} letterSpacing={-0.4}>{fitText(title, view.width - 8, 24, 750)}</text>
+          {subtitle && <text x={pad + 2} y={pad + 44} fontSize={13} fontWeight={500} fill={theme.ink3}>{subtitle}</text>}
+          {description && <text x={pad + 2} y={pad + 65} fontSize={13} fontWeight={450} fill={theme.ink2}>{description}</text>}
         </g>
       )}
-      <g transform={`translate(0,${titleH})`}>
-        <HeaderLayer {...props} interactive={false} selectedId={null} />
-      </g>
-      <g transform={`translate(0,${titleH + hh})`}>
-        <BodyLayer {...props} interactive={false} selectedId={null} />
+      <defs>
+        <clipPath id={clip}>
+          <rect x={0} y={0} width={view.width} height={inner} rx={12} />
+        </clipPath>
+      </defs>
+      <g transform={`translate(${pad},${pad + titleH})`}>
+        <g clipPath={`url(#${clip})`}>
+          <rect width={view.width} height={inner} fill={theme.surface} />
+          <HeaderLayer {...props} interactive={false} selectedId={null} />
+          <g transform={`translate(0,${hh})`}>
+            <BodyLayer {...props} interactive={false} selectedId={null} />
+          </g>
+        </g>
+        <rect x={0.5} y={0.5} width={view.width - 1} height={inner - 1} rx={12} fill="none" stroke={theme.lineStrong} />
       </g>
     </svg>
   );

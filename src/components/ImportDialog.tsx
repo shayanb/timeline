@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ClipboardPaste, FileUp, Link2, Sparkles, Briefcase, TriangleAlert } from 'lucide-react';
+import { ClipboardPaste, FileUp, Link2, MapPin, Sparkles, Briefcase, TriangleAlert } from 'lucide-react';
 import { aiPrompt } from '../io/aiPrompt';
 import { ImportError, isDuplicate, type ImportResult } from '../io/common';
 import { importFromLink } from '../io/share';
@@ -9,7 +9,7 @@ import { formatRange, startDay } from '../model/dates';
 import { useStore } from '../store/store';
 import { Modal, Segmented, copyText } from './ui';
 
-type Source = 'file' | 'paste' | 'link' | 'linkedin' | 'ai';
+type Source = 'file' | 'paste' | 'link' | 'linkedin' | 'maps' | 'ai';
 type Mode = 'merge' | 'replace' | 'new';
 
 const SOURCES: Array<{ value: Source; label: string; icon: React.ReactNode }> = [
@@ -17,6 +17,7 @@ const SOURCES: Array<{ value: Source; label: string; icon: React.ReactNode }> = 
   { value: 'paste', label: 'Paste', icon: <ClipboardPaste size={15} /> },
   { value: 'link', label: 'Link', icon: <Link2 size={15} /> },
   { value: 'linkedin', label: 'LinkedIn', icon: <Briefcase size={15} /> },
+  { value: 'maps', label: 'Maps', icon: <MapPin size={15} /> },
   { value: 'ai', label: 'AI', icon: <Sparkles size={15} /> },
 ];
 
@@ -81,7 +82,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       <div className="import-body">
         {source === 'file' && (
           <>
-            {dropZone('YAML, CSV or JSON timelines (files from the old Timeline app work), calendar .ics files, JSON Resume, or a LinkedIn export ZIP.')}
+            {dropZone('YAML, CSV or JSON timelines (files from the old Timeline app work), calendar .ics files, JSON Resume, a LinkedIn export ZIP, or a Google Maps Timeline export.')}
             <p className="muted">The file is read on this device. You choose what to add on the next step.</p>
           </>
         )}
@@ -121,6 +122,17 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
               <li>Drop the ZIP below. A single file from it, such as Positions.csv, works too.</li>
             </ol>
             {dropZone('Jobs, education, certifications, projects, volunteering, honors and publications become events. Nothing leaves this device.')}
+          </>
+        )}
+        {source === 'maps' && (
+          <>
+            <ol className="steps">
+              <li>In the Google Maps app, open <strong>Settings</strong>, then <strong>Personal content</strong>, then <strong>Export Timeline data</strong>, and save the file.</li>
+              <li>Older histories come from Google Takeout instead, as a ZIP with a <strong>Semantic Location History</strong> folder. That ZIP works here too.</li>
+              <li>Drop the file below.</li>
+            </ol>
+            {dropZone('Your location history becomes stays: one period for each run of days in a country. The file is read on this device and nothing is sent anywhere.')}
+            <p className="muted">This reader was built from the published file formats and has not been tried on a real export yet. Look over the stays on the next step before adding them.</p>
           </>
         )}
         {source === 'ai' && <AiHelp categories={doc.categories.map((c) => c.name)} onPaste={() => setSource('paste')} />}

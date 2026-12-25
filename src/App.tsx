@@ -7,7 +7,9 @@ import { ListView } from './components/ListView';
 import { ShareDialog } from './components/ShareDialog';
 import { Toolbar } from './components/Toolbar';
 import { TopBar } from './components/TopBar';
+import { StorageDialog, downloadBackup, useBackupDue } from './components/StorageDialog';
 import { Toasts, copyText, useNarrow } from './components/ui';
+import { fileAccessSupported } from './io/fileLink';
 import { ImportError } from './io/common';
 import { exportJson } from './io/formats';
 import { decodeShare, importFromLink, importGist, parseHash } from './io/share';
@@ -181,6 +183,7 @@ export function App() {
   }, []);
 
   const isSample = docId === 't_sample';
+  const backup = useBackupDue();
 
   return (
     <div className={'app' + (!narrow && (formOpen || (panelOpen && tab !== 'timeline')) ? ' has-panel' : '')}>
@@ -194,6 +197,21 @@ export function App() {
               <button type="button" className="btn primary" onClick={() => newTimeline('My timeline')}>Start my own</button>
               <button type="button" className="btn" onClick={() => openDialog('import')}>Import</button>
               <button type="button" className="btn quiet" onClick={() => setPrefs({ sampleDismissed: true })}>Hide this</button>
+            </div>
+          </div>
+        )}
+        {backup.due && (
+          <div className="banner">
+            <p>
+              <strong>{backup.changes} changes since {backup.at ? 'your last backup' : 'you started'}.</strong> This timeline is saved only in this browser.
+            </p>
+            <div className="btn-row">
+              {fileAccessSupported() ? (
+                <button type="button" className="btn primary" onClick={() => void useStore.getState().saveToNewFile()}>Save to a file…</button>
+              ) : (
+                <button type="button" className="btn primary" onClick={() => void downloadBackup()}>Download a backup</button>
+              )}
+              <button type="button" className="btn quiet" onClick={() => useStore.getState().snoozeBackup()}>Later</button>
             </div>
           </div>
         )}
@@ -234,6 +252,7 @@ export function App() {
       {dialog === 'categories' && <CategoriesDialog onClose={() => openDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => openDialog(null)} />}
       {dialog === 'shortcuts' && <ShortcutsDialog onClose={() => openDialog(null)} />}
+      {dialog === 'storage' && <StorageDialog onClose={() => openDialog(null)} />}
 
       {dragging && <div className="drop-veil"><p>Drop to import</p></div>}
       <Toasts />

@@ -18,16 +18,21 @@ plain-JavaScript app.
   and a period can be ongoing (`present`).
 - **List view.** Everything in date order, grouped by year. The quickest way to find and fix things on
   a phone.
-- **Places.** A world map shaded by time per country with city dots, a ranked list, and a
-  places-by-category chart, for all time or for the range showing on the timeline. Each day is counted
-  once: a trip taken while living somewhere counts for the trip.
-- **Saved in the browser.** Changes are stored as you work, for several timelines. Nothing is sent to a
-  server.
+- **Places.** A world map shaded by time per country with city dots, a ranked list, and a table of
+  days in each country for each year (with a CSV download), for all time or for the range showing on
+  the timeline. Each day is counted once: a trip taken while living somewhere counts for the trip.
+- **Saved in the browser, and in a file if you like.** Changes are stored in the browser as you work,
+  for several timelines. In Chrome and Edge on a computer a timeline can also be tied to a JSON or YAML
+  file on disk: every change is written to it, and a change made to the file elsewhere is noticed
+  instead of overwritten. Other browsers get a backup download and a reminder after 20 changes.
+  Nothing is sent to a server.
 - **Import.** YAML, CSV and JSON (including every file the old app wrote), LinkedIn data export (ZIP or
-  single CSVs), calendar `.ics`, JSON Resume, pasted plain text ("2019 – 2021: Worked at Acme"), a link
-  or GitHub gist, and a copy-paste prompt for AI chats. Every import goes through a review step.
-- **Export and share.** JSON, YAML, CSV, PNG and SVG. A link with the whole timeline packed inside it
-  (no upload), or a secret GitHub gist with a short link.
+  single CSVs), Google Maps Timeline (the Maps app export or a Takeout ZIP, turned into stays by
+  country), calendar `.ics`, JSON Resume, pasted plain text ("2019 – 2021: Worked at Acme"), a link or
+  GitHub gist, and a copy-paste prompt for AI chats. Every import goes through a review step.
+- **Export and share.** JSON, YAML, CSV, and a picture (PNG or SVG, wide or tall, with the title and
+  the years on it) that can be saved, copied or sent to the phone's share sheet. A link with the whole
+  timeline packed inside it (no upload), or a secret GitHub gist with a short link.
 - **Light and dark**, phone and desktop.
 
 ## Run it
@@ -40,6 +45,19 @@ npm run build      # static site in dist/, works from any folder or static host
 ```
 
 `npx tsx scripts/render.tsx out.png sample 1280 light` draws a timeline to a PNG without a browser.
+
+## Hosting
+
+`.github/workflows/pages.yml` runs the checks on every pull request and publishes `main` to GitHub
+Pages. For that, set **Settings > Pages > Build and deployment > Source** to **GitHub Actions**. The
+build uses relative paths, so it works under any address.
+
+## Not yet tried for real
+
+The Google Maps Timeline reader was written from the published file formats and tested with made-up
+files, not a real export. The same goes for LinkedIn. Saving to a file on disk is tested against a
+stand-in for the browser's file handle. If one of them misreads your data, the review step shows it
+before anything is added.
 
 ## File format
 

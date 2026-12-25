@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import { sampleDoc } from '../data/sample';
-import { importToDoc, mergeImport, type ImportResult } from '../io/common';
+import { ImportError, importToDoc, mergeImport, type ImportResult } from '../io/common';
+import {
+  adopt, linkState, pickExistingFile, pickNewFile, readLinked, reconnect, unlink, writeLinked, type FileLink,
+} from '../io/fileLink';
+import { safeFilename } from '../io/save';
+import { importAny } from '../io/sources';
 import { nextColor } from '../model/colors';
 import { todayDay } from '../model/dates';
 import { emptyDoc, extentOf, repairDoc, slug, uid, wouldCycle } from '../model/doc';
@@ -22,7 +27,10 @@ export interface Filters {
   importantOnly: boolean;
 }
 
-export type Dialog = null | 'import' | 'share' | 'categories' | 'settings' | 'library' | 'shortcuts';
+export type Dialog = null | 'import' | 'share' | 'categories' | 'settings' | 'library' | 'shortcuts' | 'storage';
+
+/** After this many changes without a copy outside the browser, the app suggests making one. */
+export const BACKUP_NUDGE = 20;
 export type Tab = 'timeline' | 'list' | 'places';
 
 export interface Toast {
@@ -44,6 +52,8 @@ interface State {
   prefs: Prefs;
   /** False when the browser would not store the data; the app then says so. */
   durable: boolean;
+  /** The file on disk this timeline is also saved to, when there is one. */
+  fileLink: FileLink | null;
 
   view: ViewState | null;
   /** Bumped to ask the timeline to fit everything in view. */
@@ -73,6 +83,17 @@ interface State {
   deleteTimeline: (id: string) => void;
   duplicateTimeline: () => void;
   applyImport: (result: ImportResult, mode: 'merge' | 'replace' | 'new', selected?: ReadonlySet<string>) => void;
+
+  // a file on disk, and backups
+  saveToNewFile: () => Promise<void>;
+  openFileAndLink: () => Promise<void>;
+  reconnectFile: () => Promise<void>;
+  loadFileChanges: () => Promise<void>;
+  overwriteFile: () => Promise<void>;
+  stopFileSaving: () => Promise<void>;
+  /** A full copy just left the browser (a JSON or YAML download). */
+  noteBackup: () => void;
+  snoozeBackup: () => void;
 
   // events and categories
   saveEvent: (ev: TimelineEvent) => void;
@@ -108,6 +129,16 @@ const HISTORY_LIMIT = 80;
 let toastSeq = 1;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const deletedHere = new Set<string>();
+/** Changes not yet added to the backup count, and the timeline they belong to. */
+let uncounted = 0;
+let uncountedFor = '';
+const changed = (id: string) => {
+  if (uncountedFor !== id) uncounted = 0;
+  uncountedFor = id;
+  uncounted++;
+};
+/** File writes run one after another. */
+let fileQueue: Promise<void> = Promise.resolve();
 
 function clone(doc: TimelineDoc): TimelineDoc {
   return JSON.parse(JSON.stringify(doc)) as TimelineDoc;
@@ -154,7 +185,58 @@ export const useStore = create<State>()((set, get) => {
     if (library !== get().library) set({ library });
     const ok = saveDoc(doc) && saveIndex({ current: doc.id, items: library });
     if (ok !== get().durable) set({ durable: ok });
+    countChanges(doc.id);
+    syncFile();
   };
+
+  const backupOf = (id: string) => get().prefs.backups?.[id] ?? { changes: 0 };
+  const setBackup = (id: string, value: { at?: string; changes: number; snoozedAt?: number }) => {
+    const prefs = { ...get().prefs, backups: { ...get().prefs.backups, [id]: value } };
+    set({ prefs });
+    savePrefs(prefs);
+  };
+  const countChanges = (id: string) => {
+    const n = uncountedFor === id ? uncounted : 0;
+    if (uncountedFor === id) uncounted = 0;
+    if (!n || id === 't_sample') return;
+    const b = backupOf(id);
+    setBackup(id, { ...b, changes: b.changes + n });
+  };
+  const markBackedUp = (id: string) => {
+    uncounted = 0;
+    setBackup(id, { at: new Date().toISOString(), changes: 0 });
+  };
+
+  /** Writes the open timeline to its file, when it has one the app may write. */
+  const syncFile = () => {
+    const link = get().fileLink;
+    if (!link || link.status === 'needs-permission' || link.status === 'changed') return;
+    const id = get().doc.id;
+    fileQueue = fileQueue.then(async () => {
+      const doc = get().doc;
+      if (doc.id !== id || !get().fileLink) return;
+      let next: FileLink;
+      try {
+        next = await writeLinked(doc);
+      } catch {
+        next = { name: link.name, status: 'error' };
+      }
+      if (get().doc.id !== id || !get().fileLink) return;
+      set({ fileLink: next });
+      if (next.status === 'saved') markBackedUp(id);
+    });
+  };
+
+  /** Looks up the file for the open timeline. */
+  const refreshFileLink = () => {
+    const id = get().doc.id;
+    linkState(id)
+      .then((link) => {
+        if (get().doc.id === id) set({ fileLink: link });
+      })
+      .catch(() => undefined);
+  };
+  const fileFailed = (err: unknown) => get().toast(err instanceof ImportError ? err.message : 'That file could not be used.');
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', () => saveTimer && persistNow());
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && saveTimer && persistNow());
@@ -176,6 +258,7 @@ export const useStore = create<State>()((set, get) => {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     const leaving = get().doc;
+    countChanges(leaving.id);
     // The untouched sample is not worth keeping in the list; anything else is saved before leaving it.
     const untouchedSample = leaving.id === 't_sample' && get().past.length === 0 && !loadDoc(leaving.id);
     if (leaving.id !== doc.id) {
@@ -193,12 +276,18 @@ export const useStore = create<State>()((set, get) => {
       collapsedParents: new Set(),
       filters: defaultFilters(),
       fitRequest: s.fitRequest + 1,
+      fileLink: leaving.id === doc.id ? s.fileLink : null,
     }));
+    if (leaving.id !== doc.id) refreshFileLink();
     persistSoon();
   };
 
+  // The file for the timeline that opens first.
+  queueMicrotask(refreshFileLink);
+
   return {
     ...boot(),
+    fileLink: null,
     past: [],
     future: [],
     view: null,
@@ -227,6 +316,7 @@ export const useStore = create<State>()((set, get) => {
         future: keep ? [] : s.future,
         library: withEntry(s.library, next),
       }));
+      if (keep) changed(next.id);
       persistSoon();
     },
 
@@ -235,6 +325,7 @@ export const useStore = create<State>()((set, get) => {
       if (!past.length) return;
       const prev = past[past.length - 1];
       set((s) => ({ doc: prev, past: past.slice(0, -1), future: [doc, ...future], library: withEntry(s.library, prev), editing: null }));
+      changed(get().doc.id);
       persistSoon();
     },
 
@@ -243,6 +334,7 @@ export const useStore = create<State>()((set, get) => {
       if (!future.length) return;
       const next = future[0];
       set((s) => ({ doc: next, past: [...past, doc], future: future.slice(1), library: withEntry(s.library, next), editing: null }));
+      changed(get().doc.id);
       persistSoon();
     },
 
@@ -271,6 +363,7 @@ export const useStore = create<State>()((set, get) => {
       const rest = library.filter((i) => i.id !== id);
       deletedHere.add(id);
       deleteDoc(id);
+      void unlink(id); // the file itself stays on disk
       if (id !== doc.id) {
         set({ library: rest });
         saveIndex({ current: doc.id, items: rest });
@@ -317,6 +410,94 @@ export const useStore = create<State>()((set, get) => {
       set((s) => ({ fitRequest: s.fitRequest + 1 }));
       const skipped = summary.skipped ? `, ${summary.skipped} already there` : '';
       get().toast(`Added ${summary.added} events${skipped}.`, { label: 'Undo', run: () => get().undo() });
+    },
+
+    saveToNewFile: async () => {
+      const doc = get().doc;
+      try {
+        const link = await pickNewFile(doc, safeFilename(doc.title, 'json'));
+        if (!link) return;
+        if (get().doc.id === doc.id) set({ fileLink: link });
+        if (link.status === 'saved') {
+          markBackedUp(doc.id);
+          get().toast(`Saving to ${link.name} from now on.`);
+        } else get().toast('That file could not be written.');
+      } catch (err) {
+        fileFailed(err);
+      }
+    },
+
+    openFileAndLink: async () => {
+      try {
+        const picked = await pickExistingFile();
+        if (!picked) return;
+        const result = importAny(picked.text, picked.name);
+        const doc = importToDoc(result, result.title || picked.name.replace(/\.[^.]+$/, ''));
+        get().addTimeline(doc);
+        const id = get().doc.id;
+        const link = await adopt(id, picked.handle);
+        if (get().doc.id === id) set({ fileLink: link });
+        markBackedUp(id);
+        get().toast(`Opened ${picked.name}. Changes are saved back to it.`);
+      } catch (err) {
+        fileFailed(err);
+      }
+    },
+
+    reconnectFile: async () => {
+      const id = get().doc.id;
+      if (!(await reconnect(id))) {
+        get().toast('The browser did not allow writing to that file.');
+        return;
+      }
+      const link = await linkState(id);
+      if (get().doc.id !== id) return;
+      set({ fileLink: link });
+      if (link?.status === 'saved') syncFile();
+    },
+
+    loadFileChanges: async () => {
+      const id = get().doc.id;
+      try {
+        const file = await readLinked(id);
+        if (!file || get().doc.id !== id) return;
+        const result = importAny(file.text, file.name);
+        set({ fileLink: { name: file.name, status: 'saved', savedAt: Date.now() } });
+        get().applyImport(result, 'replace');
+      } catch (err) {
+        fileFailed(err);
+      }
+    },
+
+    overwriteFile: async () => {
+      const doc = get().doc;
+      try {
+        const link = await writeLinked(doc, { force: true });
+        if (get().doc.id !== doc.id) return;
+        set({ fileLink: link });
+        if (link.status === 'saved') markBackedUp(doc.id);
+      } catch (err) {
+        fileFailed(err);
+      }
+    },
+
+    stopFileSaving: async () => {
+      const id = get().doc.id;
+      const name = get().fileLink?.name;
+      await unlink(id);
+      if (get().doc.id === id) set({ fileLink: null });
+      if (name) get().toast(`Stopped saving to ${name}. The file is still on your disk.`);
+    },
+
+    noteBackup: () => {
+      const id = get().doc.id;
+      if (id !== 't_sample') markBackedUp(id);
+    },
+
+    snoozeBackup: () => {
+      const id = get().doc.id;
+      const b = backupOf(id);
+      setBackup(id, { ...b, snoozedAt: b.changes });
     },
 
     saveEvent: (ev) => {

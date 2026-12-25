@@ -19,14 +19,18 @@ variables, vitest. The timeline is one pure SVG renderer shared by the screen, P
 
 ## What stays from v1
 Category lanes, ranges, milestones (emoji), life events, today marker, parent/child, important flag,
-zoom and pan, hover details, click to edit, world map, places-and-categories chart with category
-filtering, YAML/CSV import and export, PNG export, the AI prompt, clear all, import summary.
+zoom and pan, hover details, click to edit, world map, YAML/CSV import and export, PNG export, the AI
+prompt, clear all, import summary.
+
+Removed on request after the first review: the places-and-categories sunburst chart. The ranked list
+shows the same split more clearly, and a table of days per country per year took its place.
 
 ## What is new
 Automatic non-overlapping layout, partial dates and ongoing periods, drag to move and resize, undo/redo,
 several timelines saved in the browser, list view, search and filters, foldable lanes and parents,
 dark mode, phone layout, age on the axis, SVG and JSON export, review step for every import,
-share links, GitHub gists, and smart import.
+share links, GitHub gists, smart import, saving to a file on disk with a backup reminder, days per
+country per year, and a picture export made for sharing.
 
 ## Smart import, and its limits
 All local, no server and no AI inside the app.
@@ -36,8 +40,14 @@ All local, no server and no AI inside the app.
   start or end.
 - AI: a prompt to paste into any chat; the CSV it returns pastes straight into the import.
 - From a link: GitHub gist, a file on GitHub, or any address that allows cross-site reads.
+- Google Maps Timeline: the Maps app export, the bare-array variant, Takeout's Semantic Location
+  History (also as a ZIP) and Records.json. Each day goes to the country with most recorded time; runs
+  of days become stays. Countries come from the 50m map that ships with the app, so borders and coasts
+  are approximate. Not yet tried on a real export.
 
 ## Not done yet
-- Google Maps Timeline (location history) import.
-- Saving straight to a file on disk (File System Access API) and installing as an offline app.
+- Installing as an offline app.
+- Saving to a file in browsers without the File System Access API (Safari, Firefox, phones): there it
+  is a backup download with a reminder.
+- Rolling day counts (for example 90 days in any 180); the year table counts calendar years only.
 - Looking up coordinates for cities that are not in the built-in list (needs an online geocoder).

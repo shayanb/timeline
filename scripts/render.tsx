@@ -12,6 +12,7 @@ import { computeLayout } from '../src/layout/pack';
 import { startDay, todayDay } from '../src/model/dates';
 import { fitView } from '../src/layout/fit';
 import { TimelineExportSvg } from '../src/timeline/TimelineSvg';
+import { pictureSubtitle } from '../src/io/pictureText';
 import { DARK, LIGHT } from '../src/timeline/theme';
 
 const [out = '/tmp/timeline.png', which = 'sample', widthArg = '1280', themeArg = 'light', fromArg, toArg] = process.argv.slice(2);
@@ -34,7 +35,7 @@ if (fromArg && toArg) {
 const { start: from, pxPerDay } = view;
 const layout = computeLayout({ doc, events: doc.events, pxPerDay, today });
 const svg = renderToStaticMarkup(
-  <TimelineExportSvg layout={layout} view={{ start: from, pxPerDay, width }} theme={themeArg === 'dark' ? DARK : LIGHT} today={today} birthDate={doc.birthDate} title={doc.title} subtitle={`${doc.events.length} events`} />,
+  <TimelineExportSvg layout={layout} view={{ start: from, pxPerDay, width }} theme={themeArg === 'dark' ? DARK : LIGHT} today={today} birthDate={doc.birthDate} title={doc.title} subtitle={pictureSubtitle(doc.events, { start: from, pxPerDay, width }, today)} description={doc.description} />,
 );
 writeFileSync(out.replace(/\.png$/, '.svg'), svg);
 const png = new Resvg(svg, { fitTo: { mode: 'zoom', value: 2 }, font: { loadSystemFonts: true, defaultFontFamily: 'Inter' } }).render().asPng();

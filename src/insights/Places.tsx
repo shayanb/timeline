@@ -1,18 +1,16 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { geoNaturalEarth1, geoPath, type GeoPermissibleObjects } from 'd3-geo';
-import { hierarchy, partition, type HierarchyRectangularNode } from 'd3-hierarchy';
 import { interpolateRgb } from 'd3-interpolate';
-import { arc as d3arc } from 'd3-shape';
 import { feature } from 'topojson-client';
 import type { FeatureCollection, Geometry } from 'geojson';
 import type { Topology } from 'topojson-specification';
 import world from 'world-atlas/countries-110m.json';
 import { formatDay, todayDay } from '../model/dates';
-import { mix } from '../model/colors';
 import { useStore, visibleEvents } from '../store/store';
 import { Segmented } from '../components/ui';
 import type { Theme } from '../timeline/theme';
-import { computePlaceStats, formatDays, type CountryStat, type PlaceStats } from './stats';
+import { safeFilename, saveFile } from '../io/save';
+import { computePlaceStats, computeYearStats, formatDays, yearStatsCsv, type PlaceStats, type YearRow } from './stats';
 
 const countries = (feature(world as unknown as Topology, (world as unknown as Topology).objects.countries) as unknown as FeatureCollection<Geometry, { name: string }>).features.filter(
   (f) => f.properties.name !== 'Antarctica',
@@ -45,6 +43,12 @@ export default function Places({ theme }: { theme: Theme }) {
     () => computePlaceStats(doc, events, today, window),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [doc, events, today, window?.from, window?.to],
+  );
+
+  const years = useMemo(
+    () => computeYearStats(events, today, window),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [events, today, window?.from, window?.to],
   );
 
   if (!stats.countries.length) {
@@ -80,8 +84,8 @@ export default function Places({ theme }: { theme: Theme }) {
           <RankedList stats={stats} />
         </section>
         <section className="card chart-card">
-          <h3>Places and categories</h3>
-          <Sunburst stats={stats} theme={theme} />
+          <h3>Days in each country, year by year</h3>
+          <YearTable rows={years} title={doc.title} />
         </section>
       </div>
     </div>
@@ -277,92 +281,58 @@ function Legend({ items, onToggle }: { items: Array<{ id?: string; name: string;
   );
 }
 
-interface Node {
-  name: string;
-  color?: string;
-  value?: number;
-  catId?: string;
-  children?: Node[];
-}
-
-/** Inner ring: countries. Outer ring: how each country's time splits by category. */
-function Sunburst({ stats, theme }: { stats: PlaceStats; theme: Theme }) {
-  const { hit, wrap, ref, node } = useTip();
-  const doc = useStore((s) => s.doc);
-  const size = 300;
-  const radius = size / 2;
-  const shown: CountryStat[] = stats.countries.slice(0, 8);
-  const rest = stats.countries.slice(8);
-  const data: Node = {
-    name: 'root',
-    children: [
-      ...shown.map((c) => ({ name: c.label, children: c.byCategory.map((s) => ({ name: s.name, color: s.color, value: s.days, catId: s.id })) })),
-      ...(rest.length ? [{ name: 'Other places', children: [{ name: 'All categories', color: theme.ink3, value: rest.reduce((a, c) => a + c.days, 0) }] }] : []),
-    ],
+/** Days per country for each calendar year, newest first. A plain table: these are numbers to read off and copy. */
+function YearTable({ rows, title }: { rows: YearRow[]; title: string }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, 8);
+  const save = async () => {
+    const name = safeFilename(`${title} days by country`, 'csv');
+    const outcome = await saveFile(name, yearStatsCsv(rows), 'text/csv');
+    const { toast } = useStore.getState();
+    if (outcome === 'saved') toast(`Saved ${name}.`);
+    else if (outcome === 'failed') toast('The file could not be saved here.');
   };
-  const root = partition<Node>().size([2 * Math.PI, 1])(hierarchy(data).sum((d) => d.value ?? 0));
-  const ring = (inner: number, outer: number) =>
-    d3arc<HierarchyRectangularNode<Node>>()
-      .startAngle((d) => d.x0)
-      .endAngle((d) => d.x1)
-      .padAngle(0.012)
-      .innerRadius(inner)
-      .outerRadius(outer)
-      .cornerRadius(3);
-  const inner = ring(radius * 0.42, radius * 0.68);
-  const outer = ring(radius * 0.7, radius * 0.96);
-  const total = stats.placedDays || 1;
-  const grays = theme.name === 'light' ? ['#55524d', '#7a766f', '#9c988f', '#b9b5ac'] : ['#d8d5cf', '#b3b0a9', '#8d8a84', '#6c6964'];
-  const cats = useMemo(() => {
-    const seen = new Map<string, { id: string; name: string; color: string }>();
-    for (const c of stats.countries) for (const s of c.byCategory) if (!seen.has(s.id)) seen.set(s.id, { id: s.id, name: s.name, color: s.color });
-    return [...seen.values()];
-  }, [stats]);
-
   return (
-    <div className="chart-wrap sunburst" ref={ref} {...wrap}>
-      <svg viewBox={`${-radius} ${-radius} ${size} ${size}`} role="img" aria-label="Time by place, split by category">
-        {(root.children ?? []).map((c, i) => {
-          const mid = (c.x0 + c.x1) / 2;
-          const angle = c.x1 - c.x0;
-          const r = radius * 0.55;
-          const days = c.value ?? 0;
-          return (
-            <g key={c.data.name}>
-              <path
-                d={inner(c) ?? undefined}
-                fill={mix(grays[Math.min(i, grays.length - 1)], theme.surface, 0.1)}
-                className="map-hit"
-                {...hit({ value: formatDays(days), label: c.data.name, extra: `${Math.round((days / total) * 100)}% of placed time` })}
-              />
-              {angle > 0.5 && (
-                <text x={Math.sin(mid) * r} y={-Math.cos(mid) * r + 3.5} textAnchor="middle" fontSize={10.5} fontWeight={600} fill={theme.name === 'light' ? '#ffffff' : '#141413'} pointerEvents="none">
-                  {c.data.name.length > 12 ? c.data.name.slice(0, 11) + '…' : c.data.name}
-                </text>
-              )}
-              {(c.children ?? []).map((k) => (
-                <path
-                  key={k.data.name}
-                  d={outer(k) ?? undefined}
-                  fill={k.data.color}
-                  className="map-hit"
-                  {...hit({ value: formatDays(k.value ?? 0), label: `${k.data.name} in ${c.data.name}` })}
-                />
-              ))}
-            </g>
-          );
-        })}
-        <text textAnchor="middle" y={-2} fontSize={20} fontWeight={700} fill={theme.ink}>{stats.countries.length}</text>
-        <text textAnchor="middle" y={15} fontSize={10.5} fontWeight={500} fill={theme.ink3}>{stats.countries.length === 1 ? 'country' : 'countries'}</text>
-      </svg>
-      <Legend
-        items={cats.map((c) => ({ ...c, off: false }))}
-        onToggle={(id) => {
-          if (doc.categories.some((c) => c.id === id)) useStore.getState().patchCategory(id, { hidden: true });
-        }}
-      />
-      <p className="muted small">Tap a category to hide it everywhere; bring it back from the row of categories above.</p>
-      {node}
+    <div className="year-table-wrap">
+      <table className="year-table">
+        <thead>
+          <tr>
+            <th scope="col">Year</th>
+            <th scope="col">Days by country</th>
+            <th scope="col" className="num">No place</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r) => (
+            <tr key={r.year}>
+              <th scope="row">{r.year}</th>
+              <td>
+                {r.countries.length ? (
+                  <ul>
+                    {r.countries.map((c) => (
+                      <li key={c.name}>
+                        {c.label} <b>{c.days}</b>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="muted">Nothing placed</span>
+                )}
+              </td>
+              <td className="num">{r.daysInRange - r.placed || ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="btn-row">
+        {rows.length > 8 && (
+          <button type="button" className="btn" onClick={() => setAll(!all)}>{all ? 'Show recent years' : `Show all ${rows.length} years`}</button>
+        )}
+        <button type="button" className="btn" onClick={() => void save()}>Download as CSV</button>
+      </div>
+      <p className="muted small">
+        Each day counts for one country: a trip takes its days out of the place you lived. The counts are only as exact as your dates, so a period that starts in "2019" counts from 1 January.
+      </p>
     </div>
   );
 }

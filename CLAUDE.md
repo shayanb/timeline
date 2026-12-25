@@ -14,7 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `src/model`: data types, partial dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `present`), colours, document repair
 - `src/layout`: row packing, axis ticks and fit; pure functions, no DOM
 - `src/timeline`: the SVG renderer (shared by screen, export and tests) and the interactive view
-- `src/io`: import and export (YAML, CSV, JSON, LinkedIn, ics, JSON Resume, text, share links, gists, images)
+- `src/io`: import and export (YAML, CSV, JSON, LinkedIn, Google Maps Timeline, ics, JSON Resume, text, share links, gists, images), and saving to a file on disk (`fileLink.ts`)
 - `src/insights`: places statistics, map and charts
 - `src/store`: zustand store, undo history, saving in localStorage
 - `src/components`: top bar, toolbar, event panel, dialogs

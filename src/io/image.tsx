@@ -2,10 +2,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import interUrl from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import { fitView } from '../layout/fit';
 import { computeLayout } from '../layout/pack';
-import { formatDay, todayDay } from '../model/dates';
+import { todayDay } from '../model/dates';
 import type { TimelineDoc, TimelineEvent } from '../model/types';
 import { TimelineExportSvg, type View } from '../timeline/TimelineSvg';
 import type { Theme } from '../timeline/theme';
+import { pictureSubtitle } from './pictureText';
 
 export interface PictureOptions {
   doc: TimelineDoc;
@@ -20,13 +21,22 @@ export interface PictureOptions {
 /** The timeline as a standalone SVG document. */
 export function timelineSvg(opts: PictureOptions, fontCss = ''): { svg: string; width: number; height: number } {
   const today = todayDay();
-  const width = opts.view?.width ?? opts.width ?? 1600;
-  const view: View = opts.view ?? { ...fitView(opts.doc, opts.events, width, today), width };
+  const drawn = opts.view?.width ?? opts.width ?? 1600;
+  const view: View = opts.view ?? { ...fitView(opts.doc, opts.events, drawn, today), width: drawn };
   const layout = computeLayout({ doc: opts.doc, events: opts.events, pxPerDay: view.pxPerDay, today });
-  const subtitle = `${formatDay(Math.round(view.start)).replace(/^\d+ /, '')} – ${formatDay(Math.round(view.start + width / view.pxPerDay)).replace(/^\d+ /, '')}`;
   let svg = renderToStaticMarkup(
-    <TimelineExportSvg layout={layout} view={view} theme={opts.theme} today={today} birthDate={opts.doc.birthDate} title={opts.withTitle === false ? undefined : opts.doc.title} subtitle={subtitle} />,
+    <TimelineExportSvg
+      layout={layout}
+      view={view}
+      theme={opts.theme}
+      today={today}
+      birthDate={opts.doc.birthDate}
+      title={opts.withTitle === false ? undefined : opts.doc.title}
+      subtitle={pictureSubtitle(opts.events, view, today)}
+      description={opts.doc.description}
+    />,
   );
+  const width = Number(/width="([\d.]+)"/.exec(svg)?.[1] ?? drawn);
   const height = Number(/height="([\d.]+)"/.exec(svg)?.[1] ?? 600);
   if (fontCss) svg = svg.replace(/(<svg[^>]*>)/, `$1<style>${fontCss}</style>`);
   return { svg: '<?xml version="1.0" encoding="UTF-8"?>\n' + svg, width, height };

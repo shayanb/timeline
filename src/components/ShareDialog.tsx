@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileJson, FileSpreadsheet, FileText, Image as ImageIcon, Link2, TriangleAlert } from 'lucide-react';
+import { Copy, FileJson, FileSpreadsheet, FileText, Image as ImageIcon, Link2, Share, TriangleAlert } from 'lucide-react';
 import { ImportError } from '../io/common';
 import { exportCsv, exportJson, exportYaml } from '../io/formats';
 import { inHostFrame, safeFilename, saveFile } from '../io/save';
@@ -7,6 +7,16 @@ import { gistLink, publishGist, shareLink } from '../io/share';
 import { useStore, visibleEvents } from '../store/store';
 import { DARK, LIGHT, type Theme } from '../timeline/theme';
 import { Modal, Segmented, copyText } from './ui';
+
+/** The phone's share sheet takes files only in some browsers; ask before offering it. */
+const canSharePicture = (() => {
+  try {
+    return typeof navigator !== 'undefined' && !!navigator.canShare && !inHostFrame() && navigator.canShare({ files: [new File([''], 'timeline.png', { type: 'image/png' })] });
+  } catch {
+    return false;
+  }
+})();
+const canCopyPicture = typeof navigator !== 'undefined' && !!navigator.clipboard?.write && typeof ClipboardItem !== 'undefined' && !inHostFrame();
 
 /** Export files and pictures, and share by link or gist. Everything here happens on the device unless a gist is published. */
 export function ShareDialog({ onClose, theme }: { onClose: () => void; theme: Theme }) {
@@ -21,6 +31,7 @@ export function ShareDialog({ onClose, theme }: { onClose: () => void; theme: Th
   const [fallback, setFallback] = useState<{ name: string; text: string } | null>(null);
   const [scope, setScope] = useState<'all' | 'view'>('all');
   const [look, setLook] = useState<'light' | 'dark'>(theme.name);
+  const [shape, setShape] = useState<'wide' | 'tall'>('wide');
   const [busy, setBusy] = useState('');
   const [link, setLink] = useState('');
   const [token, setToken] = useState(prefs.githubToken ?? '');
@@ -31,8 +42,41 @@ export function ShareDialog({ onClose, theme }: { onClose: () => void; theme: Th
     const text = make();
     const name = safeFilename(doc.title, ext);
     const outcome = await saveFile(name, text, mime);
-    if (outcome === 'saved') toast(`Saved ${name}.`);
-    else if (outcome === 'failed') setFallback({ name, text });
+    if (outcome === 'saved') {
+      toast(`Saved ${name}.`);
+      // JSON and YAML hold everything, so they count as a backup.
+      if (ext === 'json' || ext === 'yaml') useStore.getState().noteBackup();
+    } else if (outcome === 'failed') setFallback({ name, text });
+  };
+
+  const pictureOptions = () => ({
+    doc,
+    events: visibleEvents(doc, filters),
+    theme: look === 'dark' ? DARK : LIGHT,
+    view: scope === 'view' && view && width ? { ...view, width } : undefined,
+    // Wide suits a screen or a slide; tall reads better on a phone and in a feed.
+    width: shape === 'tall' ? 760 : Math.max(width, 1400),
+  });
+
+  /** Hands the PNG to the phone's share sheet, or puts it on the clipboard. */
+  const sendPicture = async (how: 'share' | 'copy') => {
+    setBusy(how);
+    setError('');
+    try {
+      const { timelinePng } = await import('../io/image');
+      const blob = await timelinePng(pictureOptions());
+      if (how === 'share') {
+        const file = new File([blob], safeFilename(doc.title, 'png'), { type: 'image/png' });
+        await navigator.share({ files: [file], title: doc.title });
+      } else {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        toast('Picture copied.');
+      }
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') setError(how === 'share' ? 'This browser did not allow sharing the picture. Save the PNG and share that.' : 'This browser did not allow copying the picture. Save the PNG.');
+    } finally {
+      setBusy('');
+    }
   };
 
   const savePicture = async (kind: 'png' | 'svg') => {
@@ -40,14 +84,7 @@ export function ShareDialog({ onClose, theme }: { onClose: () => void; theme: Th
     setError('');
     try {
       const { timelinePng, timelineSvg } = await import('../io/image');
-      const events = visibleEvents(doc, filters);
-      const opts = {
-        doc,
-        events,
-        theme: look === 'dark' ? DARK : LIGHT,
-        view: scope === 'view' && view && width ? { ...view, width } : undefined,
-        width: Math.max(width, 1400),
-      };
+      const opts = pictureOptions();
       const name = safeFilename(doc.title, kind);
       const data = kind === 'png' ? await timelinePng(opts) : timelineSvg(opts).svg;
       const outcome = await saveFile(name, data, kind === 'png' ? 'image/png' : 'image/svg+xml');
@@ -104,12 +141,15 @@ export function ShareDialog({ onClose, theme }: { onClose: () => void; theme: Th
         <div className="option-row">
           <Segmented label="What to draw" value={scope} onChange={setScope} options={[{ value: 'all', label: 'Whole timeline' }, { value: 'view', label: 'What is on screen' }]} />
           <Segmented label="Colours" value={look} onChange={setLook} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+          {scope === 'all' && <Segmented label="Shape" value={shape} onChange={setShape} options={[{ value: 'wide', label: 'Wide' }, { value: 'tall', label: 'Tall' }]} />}
         </div>
         <div className="btn-row">
           <button type="button" className="btn" disabled={!!busy} onClick={() => savePicture('png')}><ImageIcon size={15} /> {busy === 'png' ? 'Drawing…' : 'PNG'}</button>
           <button type="button" className="btn" disabled={!!busy} onClick={() => savePicture('svg')}><ImageIcon size={15} /> {busy === 'svg' ? 'Drawing…' : 'SVG'}</button>
+          {canSharePicture && <button type="button" className="btn" disabled={!!busy} onClick={() => sendPicture('share')}><Share size={15} /> {busy === 'share' ? 'Drawing…' : 'Share picture'}</button>}
+          {canCopyPicture && <button type="button" className="btn" disabled={!!busy} onClick={() => sendPicture('copy')}><Copy size={15} /> {busy === 'copy' ? 'Drawing…' : 'Copy picture'}</button>}
         </div>
-        <p className="muted">Hidden categories and filtered-out events are left out of the picture.</p>
+        <p className="muted">The picture has the title, the years and the counts on it. Hidden categories and filtered-out events are left out.</p>
       </section>
 
       <section className="share-section">

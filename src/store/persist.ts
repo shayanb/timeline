@@ -28,6 +28,15 @@ export interface Prefs {
   sampleDismissed?: boolean;
   /** Gist made for each timeline, so publishing again updates it. */
   gists?: Record<string, string>;
+  /** Per timeline: when a full copy last left the browser, and how many changes were made since. */
+  backups?: Record<string, BackupState>;
+}
+
+export interface BackupState {
+  at?: string;
+  changes: number;
+  /** The change count at which the person last said "later" to the reminder. */
+  snoozedAt?: number;
 }
 
 let memory: Record<string, string> | null = null;

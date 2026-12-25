@@ -5,6 +5,46 @@ import { PRESENT, type Category, type Place, type TimelineEvent } from '../model
 import { ImportError, pick, recordsToImport, structuredToImport, type ImportResult } from './common';
 import { importCsv, importJson, importYaml, parseCsv } from './formats';
 
+/** A cheap look at parsed JSON: is it Google's location history? The reader itself is loaded only when needed. */
+export function looksLikeGoogleTimeline(data: unknown): boolean {
+  const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (Array.isArray(data)) return data.slice(0, 40).some((x) => obj(x) && 'startTime' in x && ('visit' in x || 'activity' in x || 'timelinePath' in x));
+  if (!obj(data)) return false;
+  if (Array.isArray(data.semanticSegments) || Array.isArray(data.timelineObjects)) return true;
+  const first = Array.isArray(data.locations) ? data.locations[0] : null;
+  return obj(first) && ('latitudeE7' in first || 'timestampMs' in first);
+}
+
+const GOOGLE_ZIP_ENTRY = /(^|\/)(Semantic Location History\/.+|Timeline|location-history|Records)\.json$/i;
+
+/** A Google Takeout ZIP holds one file per month; they are read as one history. */
+async function importGoogleZip(bytes: Uint8Array): Promise<ImportResult | null> {
+  let files: Record<string, Uint8Array>;
+  try {
+    files = unzipSync(bytes, { filter: (f) => GOOGLE_ZIP_ENTRY.test(f.name) && f.originalSize < 80_000_000 });
+  } catch {
+    return null;
+  }
+  const paths = Object.keys(files);
+  if (!paths.length) return null;
+  const monthly: unknown[] = [];
+  let single: unknown = null;
+  for (const path of paths) {
+    let data: unknown;
+    try {
+      data = JSON.parse(strFromU8(files[path]));
+    } catch {
+      continue;
+    }
+    const objects = data && typeof data === 'object' ? (data as Record<string, unknown>).timelineObjects : null;
+    if (Array.isArray(objects)) monthly.push(...objects);
+    else if (looksLikeGoogleTimeline(data) && !single) single = data;
+  }
+  const chosen = monthly.length ? { timelineObjects: monthly } : single;
+  if (!chosen) return null;
+  return (await import('./googleTimeline')).importGoogleTimeline(chosen);
+}
+
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
 
@@ -308,6 +348,7 @@ export function importAny(text: string, filename = ''): ImportResult {
   if (name.endsWith('.json') || /^[[{]/.test(body)) {
     try {
       const data = JSON.parse(body) as unknown;
+      if (looksLikeGoogleTimeline(data)) throw new ImportError('This is a Google Maps Timeline file. Choose it as a file on the File tab, so it can be read in full.');
       if (data && typeof data === 'object' && !Array.isArray(data)) {
         const obj = data as Row;
         if (!Array.isArray(obj.events) && (obj.basics || Array.isArray(obj.work) || Array.isArray(obj.education))) return importJsonResume(obj);
@@ -343,9 +384,19 @@ export function importAny(text: string, filename = ''): ImportResult {
 /** Reads a dropped or chosen file: a LinkedIn ZIP, or any text format. */
 export async function importFile(file: File): Promise<ImportResult> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.length > 60_000_000) throw new ImportError('That file is too large to read here.');
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return importLinkedInZip(bytes);
-  return importAny(new TextDecoder('utf-8').decode(bytes), file.name);
+  if (bytes.length > 150_000_000) throw new ImportError('That file is too large to read here.');
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return (await importGoogleZip(bytes)) ?? importLinkedInZip(bytes);
+  const text = new TextDecoder('utf-8').decode(bytes);
+  if (/\.json$/i.test(file.name) || /^\s*[[{]/.test(text.slice(0, 200))) {
+    let data: unknown;
+    try {
+      data = JSON.parse(text.replace(/^\uFEFF/, ''));
+    } catch {
+      data = null;
+    }
+    if (looksLikeGoogleTimeline(data)) return (await import('./googleTimeline')).importGoogleTimeline(data);
+  }
+  return importAny(text, file.name);
 }
 
 export { recordsToImport };

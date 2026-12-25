@@ -1,3 +1,4 @@
+import { dayNumber, fromDayNumber } from '../model/dates';
 import { spanOf, NEUTRAL_COLOR } from '../model/doc';
 import type { TimelineDoc, TimelineEvent } from '../model/types';
 import { atlasName, cityCoords, friendlyName } from './geo';
@@ -52,7 +53,7 @@ interface Located {
  * somewhere), the day goes to the one that started last, which is the more specific one.
  * A milestone or life event with a place claims its own day.
  */
-export function computePlaceStats(doc: TimelineDoc, events: TimelineEvent[], today: number, window?: { from: number; to: number }): PlaceStats {
+function locate(events: TimelineEvent[], today: number, window?: { from: number; to: number }): { from: number; to: number; inWindow: Located[] } {
   const located: Located[] = [];
   for (const ev of events) {
     const country = atlasName(ev.place?.country);
@@ -64,11 +65,13 @@ export function computePlaceStats(doc: TimelineDoc, events: TimelineEvent[], tod
   const from = window?.from ?? Math.min(...located.map((l) => l.s), today);
   const to = window?.to ?? Math.max(...located.map((l) => l.e), today);
   const inWindow = located.filter((l) => l.e > from && l.s < to).map((l) => ({ ...l, s: Math.max(l.s, from), e: Math.min(l.e, to) }));
+  return { from, to, inWindow };
+}
 
-  const countryDays = new Map<string, number>();
-  const cityDays = new Map<string, { name: string; country: string; days: number; ev: TimelineEvent }>();
+/** Stretches of days [a, b) and the one place each belongs to. */
+function sweep(inWindow: Located[]): Array<{ a: number; b: number; winner: Located }> {
+  const out: Array<{ a: number; b: number; winner: Located }> = [];
   const bounds = [...new Set(inWindow.flatMap((l) => [l.s, l.e]))].sort((a, b) => a - b);
-  let placedDays = 0;
   for (let i = 0; i < bounds.length - 1; i++) {
     const a = bounds[i];
     const b = bounds[i + 1];
@@ -76,7 +79,18 @@ export function computePlaceStats(doc: TimelineDoc, events: TimelineEvent[], tod
     for (const l of inWindow) {
       if (l.s <= a && l.e >= b && (!winner || l.s > winner.s || (l.s === winner.s && l.e < winner.e))) winner = l;
     }
-    if (!winner) continue;
+    if (winner) out.push({ a, b, winner });
+  }
+  return out;
+}
+
+export function computePlaceStats(doc: TimelineDoc, events: TimelineEvent[], today: number, window?: { from: number; to: number }): PlaceStats {
+  const { from, to, inWindow } = locate(events, today, window);
+
+  const countryDays = new Map<string, number>();
+  const cityDays = new Map<string, { name: string; country: string; days: number; ev: TimelineEvent }>();
+  let placedDays = 0;
+  for (const { a, b, winner } of sweep(inWindow)) {
     const days = b - a;
     placedDays += days;
     countryDays.set(winner.country, (countryDays.get(winner.country) ?? 0) + days);
@@ -121,6 +135,59 @@ export function computePlaceStats(doc: TimelineDoc, events: TimelineEvent[], tod
     .sort((a, b) => b.days - a.days);
 
   return { from, to, placedDays, countries, cities, unplacedCities: [...unplaced] };
+}
+
+export interface YearRow {
+  year: number;
+  /** Days in this year that fall inside the counted range. */
+  daysInRange: number;
+  /** Days with a place, most days first. */
+  countries: Array<{ name: string; label: string; days: number }>;
+  placed: number;
+}
+
+/**
+ * Days in each country for each calendar year, counted the same way as the totals: one place
+ * per day. The numbers are only as exact as the dates behind them: a period that starts in
+ * "2019" counts from 1 January.
+ */
+export function computeYearStats(events: TimelineEvent[], today: number, window?: { from: number; to: number }): YearRow[] {
+  const { from, to, inWindow } = locate(events, today, window);
+  if (!inWindow.length) return [];
+  const years = new Map<number, Map<string, number>>();
+  for (const { a, b, winner } of sweep(inWindow)) {
+    let at = a;
+    while (at < b) {
+      const year = fromDayNumber(at).y;
+      const end = Math.min(b, dayNumber(year + 1, 1, 1));
+      const m = years.get(year) ?? years.set(year, new Map()).get(year)!;
+      m.set(winner.country, (m.get(winner.country) ?? 0) + (end - at));
+      at = end;
+    }
+  }
+  const first = fromDayNumber(from).y;
+  const last = fromDayNumber(to - 1).y;
+  const rows: YearRow[] = [];
+  for (let year = last; year >= first; year--) {
+    const m = years.get(year) ?? new Map<string, number>();
+    const countries = [...m.entries()].map(([name, days]) => ({ name, label: friendlyName(name), days })).sort((x, y) => y.days - x.days || x.label.localeCompare(y.label));
+    const daysInRange = Math.min(to, dayNumber(year + 1, 1, 1)) - Math.max(from, dayNumber(year, 1, 1));
+    rows.push({ year, daysInRange, countries, placed: countries.reduce((n, c) => n + c.days, 0) });
+  }
+  // Without a chosen range, years before the first and after the last placed day say nothing.
+  if (!window) {
+    while (rows.length && !rows[0].placed) rows.shift();
+    while (rows.length && !rows[rows.length - 1].placed) rows.pop();
+  }
+  return rows;
+}
+
+/** The year table as CSV: one line for each year and country. */
+export function yearStatsCsv(rows: YearRow[]): string {
+  const quote = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const lines = ['year,country,days'];
+  for (const r of [...rows].reverse()) for (const c of r.countries) lines.push(`${r.year},${quote(c.label)},${c.days}`);
+  return lines.join('\n') + '\n';
 }
 
 export function formatDays(days: number): string {

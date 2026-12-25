@@ -27,7 +27,7 @@ export function LibraryDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title="Your timelines" onClose={onClose}>
-      <p className="muted">Timelines are kept in this browser on this device. Export a file to back one up or move it.</p>
+      <p className="muted">Timelines are kept in this browser on this device. Each one can also be saved to a file on your disk, under More, then Saving and backup.</p>
       <ul className="rows">
         {library.map((item) => (
           <li key={item.id} className={'row' + (item.id === currentId ? ' current' : '')}>
@@ -162,6 +162,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               ? 'This timeline is saved in this browser as you work. Nothing is sent anywhere.'
               : 'This browser is not letting the app store data, so changes last only until the page closes. Export a file to keep them.'}
           </span>
+          <button type="button" className="link" onClick={() => useStore.getState().openDialog('storage')}>Save to a file or make a backup…</button>
         </div>
         <div className="field danger-zone">
           <span className="field-label">Remove all events</span>
